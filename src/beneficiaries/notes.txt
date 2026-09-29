@@ -1,0 +1,47 @@
+If the user wants a different bank account:
+
+Delete old beneficiary
++
+Create new beneficiary
++
+Verify new beneficiary
+
+We should eventually avoid returning full account numbers from every API response.
+
+For example:
+
+{
+  "id": "cm...",
+  "name": "John Okafor",
+  "accountNumber": "******6789",
+  "bankCode": "058",
+  "bankName": "GTBank",
+  "status": "VERIFIED"
+}
+
+
+Important security rule
+
+When we eventually integrate a real provider, don't allow:
+
+Client:
+POST /beneficiaries/:id/verify
+
+{
+   "accountName": "John Smith"
+}
+
+Instead:
+
+Database
+   ↓
+accountNumber
+bankCode
+   ↓
+Verification Provider
+   ↓
+Actual account name
+   ↓
+Database
+
+The provider becomes the source of truth for account-name verification.

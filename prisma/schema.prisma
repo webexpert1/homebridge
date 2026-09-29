@@ -94,21 +94,38 @@ model PasswordResetToken {
   @@index([expiresAt])
 }
 
-model Beneficiary {
-  id            String  @id @default(cuid())
-  userId        String
-  name          String
-  bankName      String?
-  accountNumber String?
-  bankCode      String?
-  phoneNumber   String?
-  relationship  String?
+enum BeneficiaryStatus {
+  UNVERIFIED
+  VERIFIED
+  VERIFICATION_FAILED
+}
 
-  user         User          @relation(fields: [userId], references: [id])
+model Beneficiary {
+  id String @id @default(cuid())
+
+  userId String
+
+  name String
+
+  accountNumber String
+  bankCode String
+  bankName String
+
+  status BeneficiaryStatus @default(UNVERIFIED)
+
+  verifiedAt DateTime?
+  verificationMessage String?
+
   transactions Transaction[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, status])
+  @@unique([userId, accountNumber, bankCode])
 }
 
 model Transaction {

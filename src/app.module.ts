@@ -9,6 +9,10 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
+import { BeneficiariesModule } from './beneficiaries/beneficiaries.module';
+import { BanksModule } from './banks/banks.module';
+import { CacheModule } from '@nestjs/cache-manager';
+import { redisStore } from 'cache-manager-redis-yet';
 
 @Module({
   imports: [
@@ -28,9 +32,21 @@ import { ScheduleModule } from '@nestjs/schedule';
         port: parseInt(process.env.REDIS_PORT!) || 6379,
       },
     }),
+    CacheModule.registerAsync({
+      isGlobal: true,
+      useFactory: async () => ({
+        store: await redisStore({
+          socket: {
+            host: process.env.REDIS_HOST || 'localhost',
+            port: Number(process.env.REDIS_PORT || 6379),
+          },
+        }),
+        ttl: 60 * 60 * 24, // 24 hours
+      }),
+    }),
     DatabaseModule,
     AuthModule, 
-    UsersModule, NotificationsModule 
+    UsersModule, NotificationsModule, BeneficiariesModule, BanksModule 
     ],
   controllers: [AppController],
   providers: [AppService],
