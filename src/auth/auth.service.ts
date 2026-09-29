@@ -1,6 +1,7 @@
 import {
     BadRequestException,
     Injectable,
+    NotFoundException,
     UnauthorizedException,
   } from '@nestjs/common';
   import { JwtService } from '@nestjs/jwt';
@@ -59,7 +60,13 @@ import { NotificationsService } from 'src/notifications/notifications.service';
       };
     }
   
-    async login(dto: LoginDto) {
+    async login(
+      dto: LoginDto,
+      metaData?: {
+        userAgent?: string;
+        ipAddress?: string;
+        deviceName?: string
+      }) {
       const email = dto.email.toLowerCase().trim();
   
       const user = await this.usersService.findByEmail(email);
@@ -93,75 +100,48 @@ import { NotificationsService } from 'src/notifications/notifications.service';
     async refresh(refreshToken: string) {
       const tokenHash = hashToken(refreshToken);
   
-      const storedToken =
-        await this.prisma.refreshToken.findUnique({
-          where: {
-            tokenHash,
-          },
-          include: {
-            user: true,
-          },
-        });
-  
-      if (!storedToken) {
-        throw new UnauthorizedException(
-          'Invalid refresh token',
-        );
-      }
-  
-      if (storedToken.revokedAt) {
-        throw new UnauthorizedException(
-          'Refresh token has been revoked',
-        );
-      }
-  
-      if (storedToken.expiresAt < new Date()) {
-        throw new UnauthorizedException(
-          'Refresh token has expired',
-        );
-      }
-  
-      // Rotate the refresh token.
-      await this.prisma.refreshToken.update({
-        where: {
-          id: storedToken.id,
-        },
-        data: {
-          revokedAt: new Date(),
-        },
+      const session = await this.prisma.session.findUnique({
+        where: { refreshTokenHash: tokenHash },
+        include: { user: true },
       });
   
-      return this.issueTokens(storedToken.user);
+      if (!session) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+  
+      if (session.revokedAt) {
+        throw new UnauthorizedException('Refresh token has been revoked');
+      }
+  
+      if (session.expiresAt < new Date()) {
+        throw new UnauthorizedException('Refresh token has expired');
+      }
+  
+      await this.prisma.session.update({
+        where: { id: session.id },
+        data: { revokedAt: new Date() },
+      });
+  
+      return this.issueTokens(session.user);
     }
   
     async logout(refreshToken: string) {
       const tokenHash = hashToken(refreshToken);
   
-      const token =
-        await this.prisma.refreshToken.findUnique({
-          where: {
-            tokenHash,
-          },
-        });
-  
-      if (!token) {
-        return {
-          message: 'Logged out successfully',
-        };
-      }
-  
-      await this.prisma.refreshToken.update({
-        where: {
-          id: token.id,
-        },
-        data: {
-          revokedAt: new Date(),
-        },
+      const session = await this.prisma.session.findUnique({
+        where: { refreshTokenHash: tokenHash },
       });
   
-      return {
-        message: 'Logged out successfully',
-      };
+      if (!session) {
+        return { message: 'Logged out successfully' };
+      }
+  
+      await this.prisma.session.update({
+        where: { id: session.id },
+        data: { revokedAt: new Date() },
+      });
+  
+      return { message: 'Logged out successfully' };
     }
   
     async verifyEmail(token: string) {
@@ -217,6 +197,159 @@ import { NotificationsService } from 'src/notifications/notifications.service';
       };
     }
   
+    async forgotPassword(email: string) {
+      const normalizedEmail =
+        email.toLowerCase().trim();
+    
+      const user =
+        await this.usersService.findByEmail(
+          normalizedEmail,
+        );
+    
+      // Always return the same response.
+      // This prevents account enumeration.
+      if (!user) {
+        return {
+          message:
+            'If an account exists for this email, a password reset link will be sent.',
+        };
+      }
+    
+      // Invalidate previous reset tokens.
+      await this.prisma.passwordResetToken.updateMany({
+        where: {
+          userId: user.id,
+          usedAt: null,
+        },
+        data: {
+          usedAt: new Date(),
+        },
+      });
+    
+      const token = generateSecureToken();
+    
+      const tokenHash = hashToken(token);
+    
+      const expiresAt = new Date();
+    
+      expiresAt.setMinutes(
+        expiresAt.getMinutes() + 30,
+      );
+    
+      await this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        },
+      });
+    
+      await this.notificationsService.sendPasswordReset({
+        email: user.email,
+        firstName: user.firstName,
+        token,
+      });
+    
+      return {
+        message:
+          'If an account exists for this email, a password reset link will be sent.',
+      };
+    }
+    
+    async resetPassword(token: string, password: string) {
+      const tokenHash = hashToken(token);
+
+      const resetToken = await this.prisma.passwordResetToken.findUnique({
+        where: { tokenHash },
+      });
+
+      if (!resetToken) {
+        throw new BadRequestException('Invalid password reset token');
+      }
+
+      if (resetToken.usedAt) {
+        throw new BadRequestException('Password reset token has already been used');
+      }
+
+      if (resetToken.expiresAt < new Date()) {
+        throw new BadRequestException('Password reset token has expired');
+      }
+
+      const passwordHash = await bcrypt.hash(password, 12);
+
+      await this.prisma.$transaction([
+        this.prisma.user.update({
+          where: { id: resetToken.userId },
+          data: { passwordHash },
+        }),
+        this.prisma.passwordResetToken.update({
+          where: { id: resetToken.id },
+          data: { usedAt: new Date() },
+        }),
+      ]);
+
+      return { message: 'Password reset successfully' };
+    }
+
+    async getSessions(userId: string) {
+      return this.prisma.session.findMany({
+        where: {
+          userId,
+          revokedAt: null,
+          expiresAt: {
+            gt: new Date(),
+          },
+        },
+    
+        select: {
+          id: true,
+          deviceName: true,
+          userAgent: true,
+          ipAddress: true,
+          lastUsedAt: true,
+          createdAt: true,
+          expiresAt: true,
+        },
+    
+        orderBy: {
+          lastUsedAt: 'desc',
+        },
+      });
+    }
+
+    async revokeSession(
+      userId: string,
+      sessionId: string,
+    ) {
+      const session =
+        await this.prisma.session.findFirst({
+          where: {
+            id: sessionId,
+            userId,
+            revokedAt: null,
+          },
+        });
+    
+      if (!session) {
+        throw new NotFoundException(
+          'Session not found',
+        );
+      }
+    
+      await this.prisma.session.update({
+        where: {
+          id: session.id,
+        },
+        data: {
+          revokedAt: new Date(),
+        },
+      });
+    
+      return {
+        message: 'Session revoked successfully',
+      };
+    }
+
     async resendVerificationEmail(email: string) {
       const user =
         await this.usersService.findByEmail(
@@ -260,11 +393,18 @@ import { NotificationsService } from 'src/notifications/notifications.service';
       };
     }
   
-    private async issueTokens(user: {
-      id: string;
-      email: string;
-      role: string;
-    }) {
+    private async issueTokens(
+      user: {
+        id: string;
+        email: string;
+        role: string;
+      },
+      metadata?: {
+        userAgent?: string;
+        ipAddress?: string;
+        deviceName?: string
+      }
+    ) {
       const payload = {
         sub: user.id,
         email: user.email,
@@ -287,11 +427,15 @@ import { NotificationsService } from 'src/notifications/notifications.service';
         expiresAt.getDate() + 7,
       );
   
-      await this.prisma.refreshToken.create({
+      await this.prisma.session.create({
         data: {
           userId: user.id,
-          tokenHash: refreshTokenHash,
+          refreshTokenHash,
           expiresAt,
+          deviceName: metadata?.deviceName,
+          userAgent: metadata?.userAgent,
+          ipAddress: metadata?.ipAddress,
+          lastUsedAt: new Date(),
         },
       });
   
