@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 
 import { Cache } from '@nestjs/cache-manager';
@@ -44,8 +45,16 @@ export class BanksService {
   async findByCode(code: string) {
     const banks = await this.bankProvider.getBanks();
   
-    return banks.find(
+    const bank = banks.find(
       (bank) => bank.code === code,
     );
+
+    if (!bank) {
+      throw new NotFoundException(
+        `Bank with code ${code} not found`,
+      );
+    }
+
+    return bank;
   }
 }

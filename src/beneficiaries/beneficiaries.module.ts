@@ -5,14 +5,13 @@ import { BeneficiariesService } from './beneficiaries.service';
 import { BENEFICIARY_VERIFICATION_PROVIDER } from './providers/beneficiary-verification.provider';
 import { PrismaService } from 'src/database/prisma.service';
 import { PaystackBeneficiaryVerificationProvider } from './providers/paystack-beneficiary-verification.provider';
-import { BanksService } from 'src/banks/banks.service';
+import { BanksModule } from 'src/banks/banks.module';
 
 @Module({
-  imports: [HttpModule],
+  imports: [HttpModule, BanksModule],
   controllers: [BeneficiariesController],
   providers: [
     BeneficiariesService,
-    BanksService,
     {
       provide: BENEFICIARY_VERIFICATION_PROVIDER,
       useClass: PaystackBeneficiaryVerificationProvider
