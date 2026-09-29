@@ -7,6 +7,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { PrismaService } from 'src/database/prisma.service';
 import { NotificationsModule } from 'src/notifications/notifications.module';
+import { SessionCleanupService } from './session-cleanup.service';
 
 @Module({
   imports: [
@@ -16,7 +17,7 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
     JwtModule.register({})
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, PrismaService],
+  providers: [AuthService, JwtStrategy, PrismaService, SessionCleanupService],
   exports: [AuthService],
 })
 export class AuthModule {}

@@ -104,6 +104,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -115,6 +116,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiOperation,
+  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -126,6 +128,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { Throttle } from '@nestjs/throttler';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -229,6 +232,13 @@ export class AuthController {
   @ApiResponse({
     status: 200,
     description: 'Verification email sent.',
+  })
+  // Maximum 3 requests / minute
+  @Throttle({
+    default: {
+      limit: 3,
+      ttl: 60_000,
+    },
   })
   resendVerification(@Body('email') email: string) {
     return this.authService.resendVerificationEmail(email);
