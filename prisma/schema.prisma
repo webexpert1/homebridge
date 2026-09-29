@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum TransactionType {
+  TRANSFER
+  BILL_PAYMENT
+  SCHOOL_FEES
+  MERCHANT_PAYMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String?
+  lastName     String?
+  role         UserRole @default(USER)
+  emailVerifiedAt       DateTime?
+
+  refreshTokens         RefreshToken[]
+  emailVerificationTokens EmailVerificationToken[]
+
+  beneficiaries Beneficiary[]
+  transactions  Transaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Beneficiary {
+  id            String @id @default(cuid())
+  userId        String
+  name          String
+  bankName      String?
+  accountNumber String?
+  bankCode      String?
+  phoneNumber   String?
+  relationship  String?
+
+  user         User          @relation(fields: [userId], references: [id])
+  transactions Transaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Transaction {
+  id                  String            @id @default(cuid())
+  reference           String            @unique
+  userId              String
+  beneficiaryId       String?
+
+  type                TransactionType
+  status              TransactionStatus @default(PENDING)
+
+  sourceCurrency      String
+  sourceAmount        Decimal           @db.Decimal(18, 2)
+  destinationCurrency String
+  destinationAmount  Decimal           @db.Decimal(18, 2)
+
+  exchangeRate        Decimal?          @db.Decimal(18, 8)
+  fee                 Decimal           @default(0) @db.Decimal(18, 2)
+
+  provider            String?
+  providerReference   String?
+
+  user        User         @relation(fields: [userId], references: [id])
+  beneficiary Beneficiary? @relation(fields: [beneficiaryId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([providerReference])
+}
