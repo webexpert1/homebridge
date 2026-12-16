@@ -13,6 +13,17 @@ import { BeneficiariesModule } from './beneficiaries/beneficiaries.module';
 import { BanksModule } from './banks/banks.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { redisStore } from 'cache-manager-redis-yet';
+import { TransactionsModule } from './transactions/transactions.module';
+import { TransfersModule } from './transfers/transfers.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
+import { PaymentsModule } from './payments/payments.module';
+import { QuotesModule } from './quotes/quotes.module';
+import { IdempotencyModule } from './idempotency/idempotency.module';
+import { ReconciliationModule } from './reconciliation/reconciliation.module';
+import { AuditModule } from './audit/audit.module';
+import { TestingModule } from './testing/testing.module';
+
+const isProduction = process.env.NODE_ENV === 'production';
 
 @Module({
   imports: [
@@ -45,9 +56,21 @@ import { redisStore } from 'cache-manager-redis-yet';
       }),
     }),
     DatabaseModule,
-    AuthModule, 
-    UsersModule, NotificationsModule, BeneficiariesModule, BanksModule 
-    ],
+    AuthModule,
+    UsersModule,
+    NotificationsModule,
+    BeneficiariesModule,
+    BanksModule,
+    TransactionsModule,
+    TransfersModule,
+    WebhooksModule,
+    PaymentsModule,
+    QuotesModule,
+    IdempotencyModule,
+    ReconciliationModule,
+    AuditModule,
+    ...(isProduction ? [] : [TestingModule]),
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

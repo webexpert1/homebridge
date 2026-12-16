@@ -29,38 +29,6 @@ import { BanksService } from 'src/banks/banks.service';
       private readonly verificationProvider:
         BeneficiaryVerificationProvider,
     ) {}
-  
-    async create1(
-      userId: string,
-      dto: CreateBeneficiaryDto,
-    ) {
-      const existing =
-        await this.prisma.beneficiary.findUnique({
-          where: {
-            userId_accountNumber_bankCode: {
-              userId,
-              accountNumber: dto.accountNumber,
-              bankCode: dto.bankCode,
-            },
-          },
-        });
-  
-      if (existing) {
-        throw new ConflictException(
-          'Beneficiary already exists',
-        );
-      }
-  
-      return this.prisma.beneficiary.create({
-        data: {
-          userId,
-          name: dto.name.trim(),
-          accountNumber: dto.accountNumber,
-          bankCode: dto.bankCode,
-          bankName: dto.bankName.trim(),
-        },
-      });
-    }
 
     async create(
       userId: string,
@@ -96,18 +64,15 @@ import { BanksService } from 'src/banks/banks.service';
       return this.prisma.beneficiary.create({
         data: {
           userId,
-    
           name: dto.name,
-    
-          accountNumber:
-            dto.accountNumber,
-    
-          bankCode:
-            bank.code,
-    
-          bankName:
-            bank.name,
-    
+          phone: dto.phone,
+          email: dto.email,
+          relationship: dto.relationship,
+          state: dto.state,
+          city: dto.city,
+          accountNumber: dto.accountNumber,
+          bankCode: bank.code,
+          bankName: bank.name,
           status: 'UNVERIFIED',
         },
       });
@@ -153,13 +118,14 @@ import { BanksService } from 'src/banks/banks.service';
       await this.findOne(userId, id);
   
       return this.prisma.beneficiary.update({
-        where: {
-          id,
-        },
+        where: { id },
         data: {
-          ...(dto.name !== undefined && {
-            name: dto.name.trim(),
-          }),
+          ...(dto.name !== undefined && { name: dto.name.trim() }),
+          ...(dto.phone !== undefined && { phone: dto.phone }),
+          ...(dto.email !== undefined && { email: dto.email }),
+          ...(dto.relationship !== undefined && { relationship: dto.relationship }),
+          ...(dto.state !== undefined && { state: dto.state }),
+          ...(dto.city !== undefined && { city: dto.city }),
         },
       });
     }

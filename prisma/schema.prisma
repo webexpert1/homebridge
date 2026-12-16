@@ -19,12 +19,40 @@ enum TransactionType {
 }
 
 enum TransactionStatus {
-  PENDING
-  PROCESSING
+  CREATED
+  PAYMENT_PENDING
+  PAYMENT_PROCESSING
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  TRANSFER_PENDING
+  TRANSFER_PROCESSING
   COMPLETED
   FAILED
-  CANCELLED
+  REVERSED
   REFUNDED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REVERSED
+}
+
+enum TransferStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REVERSED
+}
+
+enum BeneficiaryStatus {
+  UNVERIFIED
+  VERIFIED
+  VERIFICATION_FAILED
 }
 
 model User {
@@ -41,6 +69,7 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   beneficiaries           Beneficiary[]
   transactions            Transaction[]
+  quotes                  Quote[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -94,63 +123,289 @@ model PasswordResetToken {
   @@index([expiresAt])
 }
 
-enum BeneficiaryStatus {
-  UNVERIFIED
-  VERIFIED
-  VERIFICATION_FAILED
-}
-
 model Beneficiary {
   id String @id @default(cuid())
 
   userId String
 
-  name String
-
+  name          String
+  phone         String?
+  email         String?
+  relationship  String?
+  state         String?
+  city          String?
   accountNumber String
-  bankCode String
-  bankName String
+  bankCode      String
+  bankName      String
+
+  providerRecipientCode String?
 
   status BeneficiaryStatus @default(UNVERIFIED)
-
   verifiedAt DateTime?
   verificationMessage String?
-
-  transactions Transaction[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  transactions Transaction[]
+  transfers Transfer[]
+
   @@index([userId])
   @@index([userId, status])
   @@unique([userId, accountNumber, bankCode])
 }
 
-model Transaction {
-  id                  String            @id @default(cuid())
-  reference           String            @unique
-  userId              String
-  beneficiaryId       String?
-  type                TransactionType
-  status              TransactionStatus @default(PENDING)
-  sourceCurrency      String
-  sourceAmount        Decimal           @db.Decimal(18, 2)
-  destinationCurrency String
-  destinationAmount   Decimal           @db.Decimal(18, 2)
-  exchangeRate        Decimal?          @db.Decimal(18, 8)
-  fee                 Decimal           @default(0) @db.Decimal(18, 2)
-  provider            String?
-  providerReference   String?
+enum QuoteStatus {
+  ACTIVE
+  EXPIRED
+  USED
+  CANCELLED
+}
 
-  user        User         @relation(fields: [userId], references: [id])
-  beneficiary Beneficiary? @relation(fields: [beneficiaryId], references: [id])
+model Quote {
+  id String @id @default(cuid())
+
+  userId String
+
+  reference String @unique
+
+  sourceCurrency String
+  sourceAmount Decimal @db.Decimal(18, 2)
+
+  destinationCurrency String
+  destinationAmount Decimal @db.Decimal(18, 2)
+
+  exchangeRate Decimal @db.Decimal(18, 8)
+
+  feeAmount Decimal @db.Decimal(18, 2)
+  feeCurrency String
+
+  totalAmount Decimal @db.Decimal(18, 2)
+
+  status QuoteStatus @default(ACTIVE)
+
+  expiresAt DateTime
+  usedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@index([userId])
+  @@index([userId, createdAt])
   @@index([status])
-  @@index([providerReference])
+  @@index([expiresAt])
+}
+
+model Transaction {
+  id                  String            @id @default(cuid())
+  userId              String
+  reference           String            @unique
+  type                TransactionType
+  status              TransactionStatus
+  sourceCurrency      String
+  sourceAmount        Decimal           @db.Decimal(18, 2)
+  destinationCurrency String
+  destinationAmount   Decimal           @db.Decimal(18, 2)
+  exchangeRate        Decimal           @db.Decimal(18, 8)
+  feeAmount           Decimal           @db.Decimal(18, 2)
+  feeCurrency         String
+  beneficiaryId       String?
+  metadata            Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  beneficiary Beneficiary? @relation(fields: [beneficiaryId], references: [id], onDelete: SetNull)
+
+  payment  Payment?
+  transfer Transfer?
+
+  @@index([userId])
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([reference])
+}
+
+model Payment {
+  id String @id @default(cuid())
+
+  transactionId String @unique
+
+  reference String @unique
+
+  provider String
+  providerReference String? @unique
+
+  amount Decimal @db.Decimal(18, 2)
+  currency String
+
+  status PaymentStatus
+
+  authorizationUrl String?
+  accessCode String?
+
+  paidAt DateTime?
+  failureReason String?
+
+  metadata Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+
+  @@index([provider])
+  @@index([status])
+  @@index([reference])
+}
+
+model Transfer {
+  id                    String         @id @default(cuid())
+  transactionId         String         @unique
+  beneficiaryId         String
+  reference             String @unique
+  provider              String
+  providerReference     String?        @unique
+  amount                Decimal        @db.Decimal(18, 2)
+  currency              String
+  status                TransferStatus
+  providerRecipientCode String?
+  failureReason         String?
+  initiatedAt           DateTime?
+  completedAt           DateTime?
+  reversedAt            DateTime?
+  metadata              Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+
+  @@index([beneficiaryId])
+  @@index([provider])
+  @@index([status])
+}
+
+model WebhookEvent {
+  id String @id @default(cuid())
+
+  provider String
+  eventType String
+
+  eventId String?
+  reference String?
+
+  payload Json
+
+  processedAt DateTime?
+  failedAt DateTime?
+  failureReason String?
+
+  createdAt DateTime @default(now())
+
+  @@index([provider])
+  @@index([eventType])
+  @@index([reference])
+  @@index([createdAt])
+  @@index([eventId])
+}
+
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  userId      String
+  key         String
+  endpoint    String
+  requestHash String
+  response    Json?
+  statusCode  Int?
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@unique([userId, key, endpoint])
+  @@index([expiresAt])
+}
+
+enum ReconciliationRunStatus {
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ISSUES
+  FAILED
+}
+
+enum ReconciliationIssueStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+}
+
+model ReconciliationRun {
+  id          String                  @id @default(cuid())
+  provider    String
+  status      ReconciliationRunStatus @default(RUNNING)
+  startedAt   DateTime                @default(now())
+  completedAt DateTime?
+  checkedCount Int                   @default(0)
+  issueCount   Int                   @default(0)
+  errorMessage String?
+
+  issues ReconciliationIssue[]
+
+  @@index([provider, startedAt])
+  @@index([status])
+}
+
+model ReconciliationIssue {
+  id                 String                    @id @default(cuid())
+  runId              String
+  transactionId      String?
+  paymentId          String?
+  transferId         String?
+  provider           String
+  reference          String
+  issueType          String
+  localStatus        String?
+  providerStatus     String?
+  details            Json?
+  status             ReconciliationIssueStatus @default(OPEN)
+  resolvedAt         DateTime?
+  resolutionNote     String?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  run ReconciliationRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@index([runId])
+  @@index([transactionId])
+  @@index([paymentId])
+  @@index([transferId])
+  @@index([status, createdAt])
+  @@index([provider, reference])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actorRole   String?
+  action      String
+  entityType  String
+  entityId    String
+  reason      String
+  beforeState Json?
+  afterState  Json?
+  metadata    Json?
+  requestId   String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
 }

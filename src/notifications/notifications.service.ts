@@ -55,7 +55,7 @@ export class NotificationsService {
     token: string;
   }) {
     const verificationUrl =
-      `${process.env.APP_URL}/verify-email?token=${encodeURIComponent(params.token)}`;
+      `${process.env.APP_URL}/api/v1/auth/verify-email?token=${encodeURIComponent(params.token)}`;
 
     const template =
       emailVerificationTemplate({
@@ -89,7 +89,7 @@ export class NotificationsService {
     token: string;
   }) {
     const resetUrl =
-      `${process.env.APP_URL}/reset-password?token=${encodeURIComponent(params.token)}`;
+      `${process.env.APP_URL}/api/v1/auth/reset-password?token=${encodeURIComponent(params.token)}`;
 
     const template =
       passwordResetTemplate({

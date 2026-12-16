@@ -1,98 +1,283 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# HomeBridge API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend API for HomeBridge — a remittance platform that lets users in the UK send money to family in Nigeria. Built with NestJS, Prisma, PostgreSQL, and Redis.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+---
 
-## Description
+## Tech Stack
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Framework**: NestJS 11
+- **Database**: PostgreSQL via Prisma ORM
+- **Cache / Queue**: Redis (BullMQ for email queues, cache-manager for response caching)
+- **Auth**: JWT (access + refresh tokens), bcrypt password hashing
+- **Payments**: Flutterwave or Paystack (switchable via env)
+- **Email**: Nodemailer (SMTP)
+- **API Docs**: Swagger at `/api/docs`
 
-## Project setup
+---
 
-```bash
-$ npm install
-```
+## Prerequisites
 
-## Compile and run the project
+- Node.js >= 18
+- Docker Desktop (for Postgres + Redis)
+
+---
+
+## Local Setup
+
+### 1. Clone and install
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+git clone <repo-url>
+cd homebridge-api
+npm install
 ```
 
-## Run tests
+### 2. Configure environment
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+cp .env.example .env
 ```
 
-## Deployment
+Open `.env` and set at minimum:
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+```env
+DB_PASS=change_me                          # must match docker-compose
+JWT_SECRET=any-long-random-string
+JWT_REFRESH_SECRET=another-long-random-string
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+# Use mock providers — no external API keys needed for local dev
+PAYMENT_PROVIDER_NAME=mock
+TRANSFER_PROVIDER_NAME=mock
+BENEFICIARY_VERIFICATION_PROVIDER_NAME=mock
+```
+
+All other values have safe defaults in `.env.example`.
+
+### 3. Start Docker services
+
+Starts Postgres (port 5433) and Redis (port 6379):
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+docker compose up -d
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Verify both containers are running:
 
-## Resources
+```bash
+docker compose ps
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+### 4. Run database migrations
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Applies all migrations in `prisma/migrations/` in order:
 
-## Support
+```bash
+npx prisma migrate deploy
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+> **First time only.** On subsequent runs, only new migrations are applied.
 
-## Stay in touch
+To generate the Prisma client after any schema change:
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+npx prisma generate
+```
 
-## License
+### 5. Seed the database
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Creates two local accounts and a pre-verified beneficiary:
+
+```bash
+npm run db:seed
+```
+
+Seeded credentials:
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@homebridge.local` | `Admin1234!` |
+| User | `user@homebridge.local` | `User1234!` |
+
+### 6. Start the API
+
+```bash
+npm run start:dev
+```
+
+The API will be available at `http://localhost:3000/api/v1`.  
+Swagger docs at `http://localhost:3000/api/docs`.
+
+---
+
+## Stopping and resetting
+
+```bash
+# Stop containers (data is preserved in the postgres_data volume)
+docker compose down
+
+# Stop and wipe all data (full reset)
+docker compose down -v
+```
+
+After a full reset, re-run steps 4 and 5.
+
+---
+
+## Common database tasks
+
+```bash
+# Create a new migration after editing schema.prisma
+npx prisma migrate dev --name describe_your_change
+
+# Apply pending migrations (CI / production)
+npx prisma migrate deploy
+
+# Push schema without a migration file (quick prototyping only)
+npx prisma db push
+
+# Open Prisma Studio GUI
+npx prisma studio
+
+# Re-run seed
+npm run db:seed
+```
+
+---
+
+## Environment Variables
+
+| Variable | Description |
+|---|---|
+| `NODE_ENV` | `development` or `production` |
+| `PORT` | Server port (default `3000`) |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_HOST` | Redis host |
+| `REDIS_PORT` | Redis port |
+| `JWT_SECRET` | Access token signing secret |
+| `JWT_EXPIRES_IN` | Access token TTL (e.g. `15m`) |
+| `JWT_REFRESH_SECRET` | Refresh token signing secret |
+| `JWT_REFRESH_EXPIRES_IN` | Refresh token TTL (e.g. `7d`) |
+| `APP_URL` | Base URL used in email links |
+| `SMTP_HOST` | SMTP server host |
+| `SMTP_PORT` | SMTP server port |
+| `SMTP_USER` | SMTP username |
+| `SMTP_PASSWORD` | SMTP password |
+| `EMAIL_FROM` | Sender email address |
+| `EMAIL_FROM_NAME` | Sender display name |
+| `FLUTTERWAVE_SECRET_KEY` | Flutterwave secret key |
+| `FLUTTERWAVE_PUBLIC_KEY` | Flutterwave public key |
+| `FLUTTERWAVE_ENCRYPTION_KEY` | Flutterwave encryption key |
+| `PAYSTACK_SECRET_KEY` | Paystack secret key |
+| `PAYSTACK_BASE_URL` | Paystack base URL |
+| `PAYMENT_CALLBACK_URL` | URL Flutterwave/Paystack redirects to after payment |
+| `PAYMENT_PROVIDER_NAME` | `flutterwave` \| `paystack` \| `mock` |
+| `TRANSFER_PROVIDER_NAME` | `flutterwave` \| `paystack` \| `mock` |
+| `BENEFICIARY_VERIFICATION_PROVIDER_NAME` | `flutterwave` \| `paystack` \| `mock` |
+
+---
+
+## Provider Selection
+
+All three external integrations are independently switchable via environment variables — no code changes required:
+
+```env
+# Use Flutterwave for everything
+PAYMENT_PROVIDER_NAME=flutterwave
+TRANSFER_PROVIDER_NAME=flutterwave
+BENEFICIARY_VERIFICATION_PROVIDER_NAME=flutterwave
+
+# Use mock providers for local development
+PAYMENT_PROVIDER_NAME=mock
+TRANSFER_PROVIDER_NAME=mock
+BENEFICIARY_VERIFICATION_PROVIDER_NAME=mock
+```
+
+---
+
+## API Modules
+
+| Module | Base Path | Description |
+|---|---|---|
+| Auth | `/api/v1/auth` | Register, login, logout, token refresh, email verification, password reset |
+| Users | `/api/v1/users` | User profile |
+| Banks | `/api/v1/banks` | List supported Nigerian banks |
+| Beneficiaries | `/api/v1/beneficiaries` | Manage and verify recipient bank accounts |
+| Quotes | `/api/v1/quotes` | Generate exchange rate quotes (10 min TTL) |
+| Transfers | `/api/v1/transfers` | Create transfers, trigger payouts |
+| Payments | `/api/v1/payments` | Initialize and verify payments |
+| Transactions | `/api/v1/transactions` | Transaction history and audit trail |
+| Webhooks | `/api/v1/webhooks` | Flutterwave / Paystack webhook handlers |
+| Reconciliation | `/api/v1/reconciliation` | Admin reconciliation runs and issue resolution |
+| Audit | `/api/v1/audit` | Audit log per transaction |
+| Testing | `/api/v1/testing` | Dev-only simulation endpoints (not available in production) |
+
+---
+
+## Transfer Flow
+
+```
+POST /quotes              → create quote (10 min expiry)
+POST /beneficiaries       → add recipient
+POST /beneficiaries/:id/verify → verify bank account with provider
+POST /transfers           → create transaction (status: PAYMENT_PENDING)
+POST /payments/initialize → get payment URL from provider
+  → user completes payment on provider page
+GET  /payments/callback   → provider redirects here after payment
+  → payment marked SUCCESS
+  → payout fired automatically
+  → transaction → TRANSFER_PENDING → COMPLETED
+```
+
+---
+
+## Development Simulation Endpoints
+
+Available only when `NODE_ENV !== production`:
+
+```
+POST /api/v1/testing/transfers/:transactionId/simulate-success
+POST /api/v1/testing/transfers/:transactionId/simulate-failure
+```
+
+Use these to simulate payout outcomes without a real provider.
+
+---
+
+## Exchange Rates (Development)
+
+Fixed rates used in development via `FixedExchangeRateProvider`:
+
+| Pair | Rate |
+|---|---|
+| GBP → NGN | 2010.00 |
+| USD → NGN | 1500.00 |
+| EUR → NGN | 1750.00 |
+| NGN → NGN | 1.00 |
+
+---
+
+## Scripts
+
+```bash
+npm run start:dev     # Start with hot reload
+npm run build         # Compile TypeScript
+npm run start:prod    # Run compiled output
+npm run lint          # Lint and auto-fix
+npm run test          # Unit tests
+npm run test:cov      # Unit tests with coverage
+npm run test:e2e      # End-to-end tests
+npm run db:seed       # Seed the database with dev accounts
+```
+
+---
+
+## Database
+
+```bash
+npx prisma migrate dev --name <name>  # Create a new migration
+npx prisma migrate deploy             # Apply pending migrations
+npx prisma db push                    # Push schema (no migration file)
+npx prisma studio                     # Open Prisma Studio GUI
+npx prisma generate                   # Regenerate Prisma client
+```

@@ -4,9 +4,9 @@ services:
     container_name: homebridge-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: homebridge
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: homebridge
+      POSTGRES_USER: ${DB_USER:-homebridge}
+      POSTGRES_PASSWORD: ${DB_PASS:?DB_PASS is required}
+      POSTGRES_DB: ${DB_NAME:-homebridge}
     ports:
       - "5433:5432"
     volumes:
